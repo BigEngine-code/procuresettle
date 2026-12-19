@@ -21,7 +21,7 @@ class VerifyEvidenceChecksumsTests(unittest.TestCase):
         stdout = StringIO()
         stderr = StringIO()
         with redirect_stdout(stdout), redirect_stderr(stderr):
-            status = MODULE.main(argv)
+            status = MODULE.main([] if argv is None else argv)
         return status, stdout.getvalue(), stderr.getvalue()
 
     def make_bundle(self, root, content=b"evidence"):
