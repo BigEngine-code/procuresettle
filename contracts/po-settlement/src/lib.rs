@@ -1098,11 +1098,7 @@ impl PoSettlement {
 
     /// Returns the immutable unit price for a stored PO line.
     /// No authorization is required.
-    pub fn get_line_unit_price(
-        env: Env,
-        po_id: u64,
-        line_id: u32,
-    ) -> Result<i128, PoError> {
+    pub fn get_line_unit_price(env: Env, po_id: u64, line_id: u32) -> Result<i128, PoError> {
         extend_contract_ttl(&env);
         let line: PoLine = env
             .storage()
