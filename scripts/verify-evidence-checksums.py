@@ -28,7 +28,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = parse_args(argv)
+    args = parse_args([] if argv is None else argv)
     checksum_files = sorted(EVIDENCE.glob("*/SHA256SUMS"))
     if not checksum_files:
         print("No evidence checksum files found", file=sys.stderr)
@@ -122,4 +122,4 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(sys.argv[1:]))

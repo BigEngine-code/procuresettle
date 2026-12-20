@@ -1060,6 +1060,21 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Returns the remaining escrowed token value that is unpaid and unrefunded.
+    /// No authorization is required.
+    pub fn get_po_remaining_value(env: Env, po_id: u64) -> Result<i128, PoError> {
+        extend_contract_ttl(&env);
+        let po: PurchaseOrder = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Header(po_id))
+            .ok_or(PoError::NotFound)?;
+        po.funded_value
+            .checked_sub(po.paid_value)
+            .and_then(|value| value.checked_sub(po.refunded_value))
+            .ok_or(PoError::ArithmeticOverflow)
+    }
+
     /// Reads one stored PO line, including its accepted quantity. No authorization is required.
     ///
     /// # Arguments
@@ -1096,13 +1111,40 @@ impl PoSettlement {
             .ok_or(PoError::ArithmeticOverflow)
     }
 
+    /// Returns the accepted quantity for a stored PO line.
+    /// No authorization is required.
+    pub fn get_line_accepted_quantity(env: Env, po_id: u64, line_id: u32) -> Result<u64, PoError> {
+        extend_contract_ttl(&env);
+        let line: PoLine = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Line(po_id, line_id))
+            .ok_or(PoError::NotFound)?;
+        Ok(line.accepted_quantity)
+    }
+
+    /// Returns the remaining token value for a line item.
+    /// It is calculated as `(ordered_quantity - accepted_quantity) * unit_price`
+    /// using checked arithmetic. No authorization is required.
+    pub fn get_line_remaining_value(env: Env, po_id: u64, line_id: u32) -> Result<i128, PoError> {
+        extend_contract_ttl(&env);
+        let line: PoLine = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Line(po_id, line_id))
+            .ok_or(PoError::NotFound)?;
+        let remaining_quantity = line
+            .ordered_quantity
+            .checked_sub(line.accepted_quantity)
+            .ok_or(PoError::ArithmeticOverflow)?;
+        i128::from(remaining_quantity)
+            .checked_mul(line.unit_price)
+            .ok_or(PoError::ArithmeticOverflow)
+    }
+
     /// Returns the immutable unit price for a stored PO line.
     /// No authorization is required.
-    pub fn get_line_unit_price(
-        env: Env,
-        po_id: u64,
-        line_id: u32,
-    ) -> Result<i128, PoError> {
+    pub fn get_line_unit_price(env: Env, po_id: u64, line_id: u32) -> Result<i128, PoError> {
         extend_contract_ttl(&env);
         let line: PoLine = env
             .storage()

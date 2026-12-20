@@ -75,6 +75,9 @@ jobs:
       - name: Check formatting
         run: cargo --locked fmt --all -- --check
 
+      - name: Run strict Rust Clippy checks
+        run: cargo +1.95.0 clippy --workspace --all-targets --locked -- -D warnings
+
       - name: Build Rust documentation
         env:
           RUSTDOCFLAGS: "-D warnings"
@@ -91,8 +94,11 @@ jobs:
 
       - name: Validate proof scripts and evidence bundles
         run: |
-          python3 -m py_compile scripts/*.py
+          python3 -m py_compile scripts/*.py tests/*.py
           python3 scripts/verify-evidence-checksums.py
+
+      - name: Run Python unit tests
+        run: python3 -m unittest discover -s tests -v
 
       - name: Dry-run proof scripts
         run: |

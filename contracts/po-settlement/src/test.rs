@@ -1716,10 +1716,7 @@ fn zero_line_id_is_rejected_without_persistence() {
     let f = fixture();
     funded_flagship(&f, 77);
     let po_before = header(&f, 77);
-    let lines_before = (
-        f.client().get_line(&77, &1),
-        f.client().get_line(&77, &2),
-    );
+    let lines_before = (f.client().get_line(&77, &1), f.client().get_line(&77, &2));
     let quantities = soroban_sdk::vec![
         &f.env,
         ReceiptQuantityInput {
@@ -3760,6 +3757,94 @@ fn closed_po_cannot_be_funded() {
     assert_eq!(token_balance(&f, &f.buyer), buyer_before);
     assert_eq!(token_balance(&f, &f.supplier), supplier_before);
     assert_eq!(token_balance(&f, &f.contract), contract_before);
+}
+
+#[test]
+fn get_line_remaining_value_tracks_settlement_and_not_found() {
+    let f = fixture();
+    funded_flagship(&f, 220);
+
+    assert_eq!(f.client().get_line_remaining_value(&220, &1), 60);
+    assert_eq!(f.client().get_line_remaining_value(&220, &2), 40);
+
+    let partial = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 4,
+        },
+    ];
+    authorized_submit(&f, 220, 1, &partial);
+    assert_eq!(authorized_settle(&f, 220, 1), 24);
+    assert_eq!(f.client().get_line_remaining_value(&220, &1), 36);
+
+    let remainder = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 6,
+        },
+    ];
+    authorized_submit(&f, 220, 2, &remainder);
+    assert_eq!(authorized_settle(&f, 220, 2), 36);
+    assert_eq!(f.client().get_line_remaining_value(&220, &1), 0);
+
+    assert_eq!(
+        f.client().try_get_line_remaining_value(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_remaining_value(&220, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
+fn get_po_remaining_value_tracks_lifecycle_states_and_not_found() {
+    let f = fixture();
+
+    let lines = valid_lines(&f.env);
+    authorized_create(&f, 221, &lines);
+    assert_eq!(f.client().get_po_remaining_value(&221), 0);
+    authorized_accept(&f, 221);
+    assert_eq!(f.client().get_po_remaining_value(&221), 0);
+
+    StellarAssetClient::new(&f.env, &f.token)
+        .mock_all_auths()
+        .mint(&f.buyer, &100);
+    f.client().mock_all_auths().fund_po(&221);
+    assert_eq!(f.client().get_po_remaining_value(&221), 100);
+
+    let partial = valid_receipt(&f);
+    authorized_submit(&f, 221, 1, &partial);
+    assert_eq!(authorized_settle(&f, 221, 1), 56);
+    assert_eq!(f.client().get_po_remaining_value(&221), 44);
+
+    funded_flagship(&f, 222);
+    authorized_cancel(&f, 222);
+    assert_eq!(f.client().get_po_remaining_value(&222), 0);
+
+    funded_flagship(&f, 223);
+    let full_receipt = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 223, 1, &full_receipt);
+    assert_eq!(authorized_settle(&f, 223, 1), 100);
+    assert_eq!(header(&f, 223).status, PoStatus::Closed);
+    assert_eq!(f.client().get_po_remaining_value(&223), 0);
+
+    assert_eq!(
+        f.client().try_get_po_remaining_value(&999),
+        Err(Ok(PoError::NotFound))
+    );
 }
 
 #[test]
