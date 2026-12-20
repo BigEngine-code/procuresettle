@@ -1081,6 +1081,11 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Returns the quantity accepted so far, or `PoError::NotFound` for a missing line.
+    pub fn get_line_accepted_quantity(env: Env, po_id: u64, line_id: u32) -> Result<u64, PoError> {
+        Ok(Self::get_line(env, po_id, line_id)?.accepted_quantity)
+    }
+
     /// Returns the remaining quantity to be delivered on a line item,
     /// calculated as `ordered_quantity - accepted_quantity`.
     /// Returns `PoError::NotFound` if the PO or line does not exist.
