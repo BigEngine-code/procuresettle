@@ -4357,3 +4357,46 @@ fn cancel_po_nonexistent_returns_not_found() {
     let result = f.client().mock_all_auths().try_cancel_po(&9999);
     assert_eq!(result, Err(Ok(PoError::NotFound)));
 }
+
+#[test]
+fn is_po_draft_tracks_all_statuses_and_not_found() {
+    let f = fixture();
+    let lines = valid_lines(&f.env);
+
+    // Unknown po_id
+    assert_eq!(f.client().try_is_po_draft(&9999), Err(Ok(PoError::NotFound)));
+
+    // Draft -> Accepted -> Funded -> Closed
+    authorized_create(&f, 260, &lines);
+    assert!(f.client().is_po_draft(&260));
+
+    authorized_accept(&f, 260);
+    assert!(!f.client().is_po_draft(&260));
+
+    let admin = StellarAssetClient::new(&f.env, &f.token);
+    admin.mock_all_auths().mint(&f.buyer, &1_000);
+    f.client().mock_all_auths().fund_po(&260);
+    assert!(!f.client().is_po_draft(&260));
+
+    let full_delivery = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 260, 1, &full_delivery);
+    authorized_settle(&f, 260, 1);
+    assert_eq!(header(&f, 260).status, PoStatus::Closed);
+    assert!(!f.client().is_po_draft(&260));
+
+    // Cancelled
+    funded_flagship(&f, 261);
+    f.client().mock_all_auths().cancel_po(&261);
+    assert_eq!(header(&f, 261).status, PoStatus::Cancelled);
+    assert!(!f.client().is_po_draft(&261));
+}
