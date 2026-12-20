@@ -4357,3 +4357,10 @@ fn cancel_po_nonexistent_returns_not_found() {
     let result = f.client().mock_all_auths().try_cancel_po(&9999);
     assert_eq!(result, Err(Ok(PoError::NotFound)));
 }
+
+#[test]
+fn fund_po_nonexistent_returns_not_found() {
+    let f = fixture();
+    let result = f.client().mock_all_auths().try_fund_po(&5555);
+    assert_eq!(result, Err(Ok(PoError::NotFound)));
+}
