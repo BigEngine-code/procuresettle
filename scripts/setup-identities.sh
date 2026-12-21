@@ -33,17 +33,17 @@ declare -A public_keys
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --network)
-      [[ $# -ge 2 ]] || die "--network requires a value"
+      [[ $# -ge 2 && "$2" != -* ]] || die "--network requires a value"
       network="$2"
       shift 2
       ;;
     --config-dir)
-      [[ $# -ge 2 ]] || die "--config-dir requires a value"
+      [[ $# -ge 2 && "$2" != -* ]] || die "--config-dir requires a value"
       config_dir="$2"
       shift 2
       ;;
     --output)
-      [[ $# -ge 2 ]] || die "--output requires a value"
+      [[ $# -ge 2 && "$2" != -* ]] || die "--output requires a value"
       output_file="$2"
       shift 2
       ;;
