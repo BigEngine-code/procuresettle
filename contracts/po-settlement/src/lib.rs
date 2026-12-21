@@ -891,6 +891,19 @@ impl PoSettlement {
             .ok_or(PoError::ReceiptNotFound)
     }
 
+    /// Returns the number of lines recorded for `receipt_id` on `po_id`. No authorization is required.
+    ///
+    /// # Errors
+    /// * [`PoError::ReceiptNotFound`] - no receipt is stored for `(po_id, receipt_id)`.
+    pub fn get_receipt_line_count(env: Env, po_id: u64, receipt_id: u64) -> Result<u32, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, Receipt>(&DataKey::Receipt(po_id, receipt_id))
+            .map(|receipt| receipt.line_count)
+            .ok_or(PoError::ReceiptNotFound)
+    }
+
     /// Reads one stored receipt-line delta by PO, receipt, and line id. No authorization is
     /// required.
     ///
@@ -936,6 +949,21 @@ impl PoSettlement {
         env.storage()
             .persistent()
             .get(&DataKey::Header(po_id))
+            .ok_or(PoError::NotFound)
+    }
+
+    /// Returns whether `po_id` is still in `Draft` status awaiting supplier acceptance.
+    ///
+    /// No authorization is required.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no header is stored for `po_id`.
+    pub fn is_po_draft(env: Env, po_id: u64) -> Result<bool, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
+            .map(|po| po.status == PoStatus::Draft)
             .ok_or(PoError::NotFound)
     }
 
@@ -1039,6 +1067,57 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Returns the cumulative accepted quantity of one purchase-order line.
+    ///
+    /// Read-only. No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - The purchase order identifier.
+    /// * `line_id` - The line identifier within the purchase order.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no line is stored for `po_id`/`line_id`.
+    pub fn get_line_accepted_quantity(
+        env: Env,
+        po_id: u64,
+        line_id: u32,
+    ) -> Result<u64, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PoLine>(&DataKey::Line(po_id, line_id))
+            .map(|line| line.accepted_quantity)
+            .ok_or(PoError::NotFound)
+    }
+
+    /// Returns the cumulative settled value of one purchase-order line.
+    ///
+    /// Read-only: computes `accepted_quantity * unit_price` from stored
+    /// line state without modifying it. No authorization is required.
+    /// Summing this value over all lines equals
+    /// [`PoSettlement::get_po_paid_value`].
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - The purchase order identifier.
+    /// * `line_id` - The line identifier within the purchase order.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no line is stored for `po_id`/`line_id`.
+    /// * [`PoError::ArithmeticOverflow`] - the accepted value overflows `i128`.
+    pub fn get_line_accepted_value(env: Env, po_id: u64, line_id: u32) -> Result<i128, PoError> {
+        extend_contract_ttl(&env);
+        let line = env
+            .storage()
+            .persistent()
+            .get::<_, PoLine>(&DataKey::Line(po_id, line_id))
+            .ok_or(PoError::NotFound)?;
+        i128::from(line.accepted_quantity)
+            .checked_mul(line.unit_price)
+            .ok_or(PoError::ArithmeticOverflow)
+    }
+
     /// Reads the cumulative refunded amount for a purchase order. No authorization is required.
     ///
     /// # Arguments
@@ -1111,6 +1190,49 @@ impl PoSettlement {
             .get(&DataKey::Line(po_id, line_id))
             .ok_or(PoError::NotFound)?;
         Ok(line.unit_price)
+    }
+
+    /// Returns whether a stored PO line has accepted all of its ordered quantity.
+    /// No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the PO that owns the line.
+    /// * `line_id` - Identifier of the line to check.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no PO line is stored for the given `po_id` and `line_id`.
+    pub fn is_line_fulfilled(env: Env, po_id: u64, line_id: u32) -> Result<bool, PoError> {
+        extend_contract_ttl(&env);
+        let line: PoLine = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Line(po_id, line_id))
+            .ok_or(PoError::NotFound)?;
+        Ok(line.accepted_quantity == line.ordered_quantity)
+    }
+
+    /// Returns the total value (`ordered_quantity * unit_price`) for a stored PO line.
+    /// No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the PO that owns the line.
+    /// * `line_id` - Identifier of the line to calculate.
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no PO line is stored for the given `po_id` and `line_id`.
+    /// * [`PoError::ArithmeticOverflow`] - `ordered_quantity * unit_price` overflows `i128`.
+    pub fn get_line_total_value(env: Env, po_id: u64, line_id: u32) -> Result<i128, PoError> {
+        extend_contract_ttl(&env);
+        let line: PoLine = env
+            .storage()
+            .persistent()
+            .get(&DataKey::Line(po_id, line_id))
+            .ok_or(PoError::NotFound)?;
+        i128::from(line.ordered_quantity)
+            .checked_mul(line.unit_price)
+            .ok_or(PoError::ArithmeticOverflow)
     }
 }
 

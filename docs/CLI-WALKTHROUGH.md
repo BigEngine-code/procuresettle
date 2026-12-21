@@ -212,6 +212,70 @@ stellar --config-dir "$CONFIG_DIR" token balance \
 The PO should now show status `Funded` and `funded_value` of `500000000`. The
 contract's SAC balance should be `500000000`.
 
+> **Testnet / Futurenet**: To run these same `stellar contract invoke`
+> commands against Stellar Testnet or Futurenet instead of `local`, set
+> `export NETWORK=testnet` (or `futurenet`) and skip the local container
+> start/stop steps.
+
+## Submit a delivery receipt as supplier
+
+The supplier submits receipt `1` for line `1` with `quantity_delta` equal to
+`50` (full delivery).
+
+```sh
+export RECEIPT_ID=1
+export QUANTITIES="[{\"line_id\":${LINE_ID},\"quantity_delta\":${ORDERED_QUANTITY}}]"
+
+stellar --config-dir "$CONFIG_DIR" contract invoke \
+  --contract-id "$CONTRACT_ID" \
+  --source-account supplier \
+  --network "$NETWORK" \
+  -- submit_receipt \
+  --po_id "$PO_ID" \
+  --receipt_id "$RECEIPT_ID" \
+  --quantities "$QUANTITIES"
+
+stellar --config-dir "$CONFIG_DIR" contract invoke \
+  --contract-id "$CONTRACT_ID" \
+  --source-account supplier \
+  --network "$NETWORK" \
+  -- get_receipt \
+  --po_id "$PO_ID" \
+  --receipt_id "$RECEIPT_ID"
+```
+
+The receipt should show status `Submitted`.
+
+## Accept and settle the receipt as buyer
+
+The buyer settles receipt `1`, releasing `500000000` token base units from
+contract escrow to the supplier and closing PO `101`.
+
+```sh
+stellar --config-dir "$CONFIG_DIR" contract invoke \
+  --contract-id "$CONTRACT_ID" \
+  --source-account buyer \
+  --network "$NETWORK" \
+  -- accept_receipt_and_settle \
+  --po_id "$PO_ID" \
+  --receipt_id "$RECEIPT_ID"
+
+stellar --config-dir "$CONFIG_DIR" contract invoke \
+  --contract-id "$CONFIG_DIR" \
+  --source-account buyer \
+  --network "$NETWORK" \
+  -- get_po \
+  --po_id "$PO_ID"
+
+stellar --config-dir "$CONFIG_DIR" token balance \
+  --id "$SAC_ID" \
+  --account "$SUPPLIER" \
+  --network "$NETWORK"
+```
+
+The PO should now show status `Closed` with `paid_value` equal to `500000000`,
+and the supplier's SAC balance should be `500000000`.
+
 ## Clean up
 
 Stop the local container when the walkthrough is complete:
@@ -220,7 +284,7 @@ Stop the local container when the walkthrough is complete:
 stellar --config-dir "$CONFIG_DIR" container stop procuresettle-walkthrough
 ```
 
-This walkthrough stops after funding. For receipt submission, acceptance,
-settlement, cancellation, and refund commands, see the
+For additional proof transcripts and edge-case scenarios (partial deliveries,
+receipt rejection, cancellation, and refunds), see the
 [local flagship proof transcript](../evidence/local-2026-11-06/local-flagship-proof.txt)
 and the [evidence record](EVIDENCE.md).

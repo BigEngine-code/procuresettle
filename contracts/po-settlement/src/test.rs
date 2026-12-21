@@ -4067,3 +4067,297 @@ fn reject_receipt_missing_receipt_and_unknown_po_leave_state_unchanged() {
     assert_eq!(token_client.balance(&f.supplier), supplier_balance_before);
     assert_eq!(token_client.balance(&f.contract), contract_balance_before);
 }
+
+#[test]
+fn get_receipt_line_count_returns_counts_across_states_and_not_found() {
+    let f = fixture();
+    funded_flagship(&f, 241);
+
+    let single_line = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 2,
+        },
+    ];
+    let multi_line = valid_receipt(&f);
+
+    // Submitted single-line receipt
+    authorized_submit(&f, 241, 1, &single_line);
+    assert_eq!(
+        f.client().get_receipt_status(&241, &1),
+        ReceiptStatus::Submitted
+    );
+    assert_eq!(f.client().get_receipt_line_count(&241, &1), 1);
+
+    // Submitted multi-line receipt -> Rejected
+    authorized_submit(&f, 241, 2, &multi_line);
+    assert_eq!(f.client().get_receipt_line_count(&241, &2), 2);
+    f.client().mock_all_auths().reject_receipt(&241, &2);
+    assert_eq!(
+        f.client().get_receipt_status(&241, &2),
+        ReceiptStatus::Rejected
+    );
+    assert_eq!(f.client().get_receipt_line_count(&241, &2), 2);
+
+    // Submitted multi-line receipt -> Settled
+    authorized_submit(&f, 241, 3, &multi_line);
+    authorized_settle(&f, 241, 3);
+    assert_eq!(
+        f.client().get_receipt_status(&241, &3),
+        ReceiptStatus::Settled
+    );
+    assert_eq!(f.client().get_receipt_line_count(&241, &3), 2);
+
+    // Single-line receipt -> Settled
+    authorized_settle(&f, 241, 1);
+    assert_eq!(
+        f.client().get_receipt_status(&241, &1),
+        ReceiptStatus::Settled
+    );
+    assert_eq!(f.client().get_receipt_line_count(&241, &1), 1);
+
+    // Unknown receipt_id on existing PO and unknown po_id
+    assert_eq!(
+        f.client().try_get_receipt_line_count(&241, &999),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+    assert_eq!(
+        f.client().try_get_receipt_line_count(&999, &1),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
+}
+
+#[test]
+fn is_line_fulfilled_tracks_settlement_progress_and_not_found() {
+    let f = fixture();
+    funded_flagship(&f, 242);
+
+    // Before any settlement
+    assert!(!f.client().is_line_fulfilled(&242, &1));
+    assert!(!f.client().is_line_fulfilled(&242, &2));
+
+    // Partial settlement on both lines (line 1: 6/10, line 2: 3/8)
+    let partial = valid_receipt(&f);
+    authorized_submit(&f, 242, 1, &partial);
+    authorized_settle(&f, 242, 1);
+    assert!(!f.client().is_line_fulfilled(&242, &1));
+    assert!(!f.client().is_line_fulfilled(&242, &2));
+
+    // Full settlement on line 1 (10/10) while line 2 remains partially fulfilled (4/8)
+    let finish_line_1 = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 4,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 1,
+        },
+    ];
+    authorized_submit(&f, 242, 2, &finish_line_1);
+    authorized_settle(&f, 242, 2);
+    assert!(f.client().is_line_fulfilled(&242, &1));
+    assert!(!f.client().is_line_fulfilled(&242, &2));
+
+    // Unknown po_id or line_id
+    assert_eq!(
+        f.client().try_is_line_fulfilled(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_is_line_fulfilled(&242, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
+fn get_line_total_value_matches_lines_sum_and_not_found() {
+    let f = fixture();
+    funded_flagship(&f, 243);
+
+    // valid_lines: line 1 (10 * 6 = 60), line 2 (8 * 5 = 40), PO total = 100
+    let line_1_val = f.client().get_line_total_value(&243, &1);
+    let line_2_val = f.client().get_line_total_value(&243, &2);
+    assert_eq!(line_1_val, 60);
+    assert_eq!(line_2_val, 40);
+    assert_eq!(line_1_val + line_2_val, f.client().get_po_total_value(&243));
+
+    // Remains unchanged after settlement
+    let receipt = valid_receipt(&f);
+    authorized_submit(&f, 243, 1, &receipt);
+    authorized_settle(&f, 243, 1);
+    assert_eq!(f.client().get_line_total_value(&243, &1), 60);
+    assert_eq!(f.client().get_line_total_value(&243, &2), 40);
+
+    // Missing po_id or line_id
+    assert_eq!(
+        f.client().try_get_line_total_value(&999, &1),
+        Err(Ok(PoError::NotFound))
+    );
+    assert_eq!(
+        f.client().try_get_line_total_value(&243, &999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
+fn submit_receipt_zero_quantity_rejected() {
+    let f = fixture();
+    funded_flagship(&f, 244);
+
+    let quantities = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 0,
+        },
+    ];
+    let result = f
+        .client()
+        .mock_all_auths()
+        .try_submit_receipt(&244, &1, &quantities);
+
+    assert_eq!(result, Err(Ok(PoError::InvalidReceipt)));
+}
+
+#[test]
+fn three_stage_partial_deliveries_settle_order() {
+    let f = fixture();
+    let lines = soroban_sdk::vec![
+        &f.env,
+        LineInput {
+            line_id: 1,
+            ordered_quantity: 10,
+            unit_price: 6,
+        },
+        LineInput {
+            line_id: 2,
+            ordered_quantity: 10,
+            unit_price: 4,
+        },
+    ];
+    create_funded_po(&f, 250, &lines);
+
+    // Stage 1: 20% delivery (2 of 10 on each line)
+    let stage1 = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 2,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 2,
+        },
+    ];
+    authorized_submit(&f, 250, 1, &stage1);
+    authorized_settle(&f, 250, 1);
+
+    let po_after_1 = header(&f, 250);
+    assert_eq!(po_after_1.status, PoStatus::Funded);
+    assert_eq!(po_after_1.paid_value, 20);
+    assert_eq!(po_after_1.funded_value - po_after_1.paid_value, 80);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &1), 8);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &2), 8);
+
+    // Stage 2: 30% delivery (3 of 10 on each line)
+    let stage2 = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 3,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 3,
+        },
+    ];
+    authorized_submit(&f, 250, 2, &stage2);
+    authorized_settle(&f, 250, 2);
+
+    let po_after_2 = header(&f, 250);
+    assert_eq!(po_after_2.status, PoStatus::Funded);
+    assert_eq!(po_after_2.paid_value, 50);
+    assert_eq!(po_after_2.funded_value - po_after_2.paid_value, 50);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &1), 5);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &2), 5);
+
+    // Stage 3: 50% delivery (5 of 10 on each line) -> Settled
+    let stage3 = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 5,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 5,
+        },
+    ];
+    authorized_submit(&f, 250, 3, &stage3);
+    authorized_settle(&f, 250, 3);
+
+    let po_after_3 = header(&f, 250);
+    assert_eq!(po_after_3.status, PoStatus::Closed);
+    assert_eq!(po_after_3.paid_value, po_after_3.total_value);
+    assert_eq!(po_after_3.funded_value - po_after_3.paid_value, 0);
+    assert_eq!(token_balance(&f, &f.contract), 0);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &1), 0);
+    assert_eq!(f.client().get_remaining_line_quantity(&250, &2), 0);
+}
+
+#[test]
+fn submit_receipt_on_draft_po_fails() {
+    let f = fixture();
+    let lines = valid_lines(&f.env);
+    authorized_create(&f, 251, &lines);
+    assert_eq!(header(&f, 251).status, PoStatus::Draft);
+
+    let quantities = valid_receipt(&f);
+    let result = f
+        .client()
+        .mock_all_auths()
+        .try_submit_receipt(&251, &1, &quantities);
+
+    assert_eq!(result, Err(Ok(PoError::InvalidState)));
+}
+
+#[test]
+fn cancel_settled_po_fails() {
+    let f = fixture();
+    funded_flagship(&f, 252);
+
+    let full_delivery = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 252, 1, &full_delivery);
+    authorized_settle(&f, 252, 1);
+    assert_eq!(header(&f, 252).status, PoStatus::Closed);
+
+    let result = f.client().mock_all_auths().try_cancel_po(&252);
+    assert_eq!(result, Err(Ok(PoError::InvalidState)));
+}
+
+#[test]
+fn cancel_po_nonexistent_returns_not_found() {
+    let f = fixture();
+    let result = f.client().mock_all_auths().try_cancel_po(&9999);
+    assert_eq!(result, Err(Ok(PoError::NotFound)));
+}
+
+#[test]
+fn fund_po_nonexistent_returns_not_found() {
+    let f = fixture();
+    let result = f.client().mock_all_auths().try_fund_po(&5555);
+    assert_eq!(result, Err(Ok(PoError::NotFound)));
+}
