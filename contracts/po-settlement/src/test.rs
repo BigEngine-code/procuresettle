@@ -3721,8 +3721,8 @@ fn querying_unknown_line_id_returns_not_found() {
 
     let result = f.client().try_get_line(&211, &99);
     assert!(
-        matches!(result, Err(Ok(PoError::NotFound))),
-        "expected PoError::NotFound for line 99, got {result:?}"
+        matches!(result, Err(Ok(PoError::UnknownPoLine))),
+        "expected PoError::UnknownPoLine for line 99, got {result:?}"
     );
     assert_eq!(f.client().get_line(&211, &1).ordered_quantity, 10);
     assert_eq!(f.client().get_line(&211, &2).ordered_quantity, 8);
@@ -4492,4 +4492,36 @@ fn fund_po_nonexistent_returns_not_found() {
     let f = fixture();
     let result = f.client().mock_all_auths().try_fund_po(&5555);
     assert_eq!(result, Err(Ok(PoError::NotFound)));
+}
+
+#[test]
+fn get_line_unknown_line_id_returns_unknown_po_line() {
+    let f = fixture();
+    let po_id = 253;
+    let lines = soroban_sdk::vec![
+        &f.env,
+        LineInput {
+            line_id: 1,
+            ordered_quantity: 10,
+            unit_price: 6,
+        },
+    ];
+    authorized_create(&f, po_id, &lines);
+
+    assert_eq!(
+        f.client().try_get_line(&po_id, &99),
+        Err(Ok(PoError::UnknownPoLine))
+    );
+}
+
+#[test]
+fn get_receipt_line_unknown_receipt_returns_receipt_not_found() {
+    let f = fixture();
+    let po_id = 254;
+    funded_flagship(&f, po_id);
+
+    assert_eq!(
+        f.client().try_get_receipt_line(&po_id, &999, &1),
+        Err(Ok(PoError::ReceiptNotFound))
+    );
 }
