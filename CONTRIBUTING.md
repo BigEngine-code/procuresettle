@@ -74,6 +74,8 @@ do not edit the historical manifests.
 
 ## Build and validate
 
+See the [local development quick reference](docs/DEVELOPMENT.md) for the offline workflow and pre-PR checklist.
+
 From the repository root:
 
 ```sh
