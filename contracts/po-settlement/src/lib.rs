@@ -1032,6 +1032,22 @@ impl PoSettlement {
             .ok_or(PoError::NotFound)
     }
 
+    /// Returns the stored line ID index for `po_id` in stored order. No authorization is required.
+    ///
+    /// Line IDs may be sparse and unordered; the returned vector preserves the order in
+    /// which they were recorded on the PO and is bounded by [`MAX_LINES`].
+    ///
+    /// # Errors
+    /// * [`PoError::NotFound`] - no header is stored for `po_id`.
+    pub fn get_po_line_ids(env: Env, po_id: u64) -> Result<Vec<u32>, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, PurchaseOrder>(&DataKey::Header(po_id))
+            .map(|po| po.line_ids)
+            .ok_or(PoError::NotFound)
+    }
+
     /// Returns the buyer recorded for `po_id`. No authorization is required.
     ///
     /// # Errors

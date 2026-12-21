@@ -543,6 +543,45 @@ fn po_metadata_getters_return_not_found_for_unknown_ids() {
 }
 
 #[test]
+fn get_po_line_ids_returns_sequential_and_sparse_ids_in_stored_order() {
+    let f = fixture();
+    authorized_create(&f, 42, &valid_lines(&f.env));
+    assert_eq!(
+        f.client().get_po_line_ids(&42),
+        soroban_sdk::vec![&f.env, 1u32, 2u32]
+    );
+
+    let sparse_lines = soroban_sdk::vec![
+        &f.env,
+        LineInput {
+            line_id: 5,
+            ordered_quantity: 3,
+            unit_price: 7,
+        },
+        LineInput {
+            line_id: 2,
+            ordered_quantity: 4,
+            unit_price: 11,
+        },
+        LineInput {
+            line_id: 8,
+            ordered_quantity: 2,
+            unit_price: 13,
+        },
+    ];
+    authorized_create(&f, 43, &sparse_lines);
+    assert_eq!(
+        f.client().get_po_line_ids(&43),
+        soroban_sdk::vec![&f.env, 5u32, 2u32, 8u32]
+    );
+
+    assert_eq!(
+        f.client().try_get_po_line_ids(&999),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_error_discriminant_stability() {
     assert_eq!(PoError::AlreadyExists as u32, 1);
     assert_eq!(PoError::NotFound as u32, 2);
