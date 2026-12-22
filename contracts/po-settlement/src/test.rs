@@ -543,6 +543,16 @@ fn po_metadata_getters_return_not_found_for_unknown_ids() {
 }
 
 #[test]
+fn get_receipt_unknown_po_returns_not_found() {
+    let f = fixture();
+
+    assert_eq!(
+        f.client().try_get_receipt(&8888, &1),
+        Err(Ok(PoError::NotFound))
+    );
+}
+
+#[test]
 fn po_error_discriminant_stability() {
     assert_eq!(PoError::AlreadyExists as u32, 1);
     assert_eq!(PoError::NotFound as u32, 2);
@@ -1474,6 +1484,19 @@ fn multiple_pos_keep_funding_accounting_independent() {
     assert_eq!(header(&f, 66).funded_value, 21);
     assert_eq!(header(&f, 66).status, PoStatus::Funded);
     assert_eq!(token_balance(&f, &f.contract), before_contract + 121);
+}
+
+#[test]
+fn submit_receipt_nonexistent_po_returns_not_found() {
+    let f = fixture();
+    let quantities = valid_receipt(&f);
+
+    let result = f
+        .client()
+        .mock_all_auths()
+        .try_submit_receipt(&9999, &1, &quantities);
+
+    assert_eq!(result, Err(Ok(PoError::NotFound)));
 }
 
 #[test]

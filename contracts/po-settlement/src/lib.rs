@@ -864,15 +864,20 @@ impl PoSettlement {
     /// * `receipt_id` - Identifier of the receipt to read.
     ///
     /// # Errors
-    /// * [`PoError::ReceiptNotFound`] - no receipt is stored for the given ids.
+    /// * [`PoError::NotFound`] - no PO header is stored for `po_id`.
+    /// * [`PoError::ReceiptNotFound`] - the PO exists but no receipt is stored for the
+    ///   given ids.
     ///
     /// # Panics
     /// This function contains no panicking operations. An archived contract instance must be
     /// restored through normal Soroban ledger restoration before it can be read.
     pub fn get_receipt(env: Env, po_id: u64, receipt_id: u64) -> Result<Receipt, PoError> {
         extend_contract_ttl(&env);
-        env.storage()
-            .persistent()
+        let storage = env.storage().persistent();
+        if !storage.has(&DataKey::Header(po_id)) {
+            return Err(PoError::NotFound);
+        }
+        storage
             .get(&DataKey::Receipt(po_id, receipt_id))
             .ok_or(PoError::ReceiptNotFound)
     }
