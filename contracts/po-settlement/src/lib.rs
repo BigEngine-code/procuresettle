@@ -1224,17 +1224,26 @@ impl PoSettlement {
     /// * `line_id` - Identifier of the line to read.
     ///
     /// # Errors
-    /// * [`PoError::NotFound`] - no PO line is stored for the given ids.
+    /// * [`PoError::NotFound`] - no PO is stored for `po_id`.
+    /// * [`PoError::UnknownPoLine`] - the PO exists, but no line is stored for `line_id`.
     ///
     /// # Panics
     /// This function contains no panicking operations. An archived contract instance must be
     /// restored through normal Soroban ledger restoration before it can be read.
     pub fn get_line(env: Env, po_id: u64, line_id: u32) -> Result<PoLine, PoError> {
         extend_contract_ttl(&env);
-        env.storage()
+        if let Some(line) = env
+            .storage()
             .persistent()
             .get(&DataKey::Line(po_id, line_id))
-            .ok_or(PoError::NotFound)
+        {
+            return Ok(line);
+        }
+        if env.storage().persistent().has(&DataKey::Header(po_id)) {
+            Err(PoError::UnknownPoLine)
+        } else {
+            Err(PoError::NotFound)
+        }
     }
 
     /// Returns the remaining quantity to be delivered on a line item,

@@ -3721,8 +3721,8 @@ fn querying_unknown_line_id_returns_not_found() {
 
     let result = f.client().try_get_line(&211, &99);
     assert!(
-        matches!(result, Err(Ok(PoError::NotFound))),
-        "expected PoError::NotFound for line 99, got {result:?}"
+        matches!(result, Err(Ok(PoError::UnknownPoLine))),
+        "expected PoError::UnknownPoLine for line 99, got {result:?}"
     );
     assert_eq!(f.client().get_line(&211, &1).ordered_quantity, 10);
     assert_eq!(f.client().get_line(&211, &2).ordered_quantity, 8);
