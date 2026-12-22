@@ -105,6 +105,7 @@ result as an estimate rather than a guaranteed payout.
 - [Repository architecture](docs/ARCHITECTURE.md): Workspace components,
   on-chain and off-chain responsibilities, evidence bundles, and CI
   verification.
+- [Contract API reference](docs/API-REFERENCE.md): Every public `PoSettlement` entry point with signatures, return types, required authorizations, emitted events, and possible `PoError` codes.
 - [Data model specification](docs/DATA-MODEL.md): Persistent storage layout, `DataKey` definitions, struct fields, and deserialization cost bounds.
 - [State machine reference](docs/STATE-MACHINE.md): Unambiguous transition matrix, required authorizations, terminal states, and rejected transitions for `PoStatus` and `ReceiptStatus`.
 - [Purchase order lifecycle](docs/PO-LIFECYCLE.md): `PoStatus` state diagram, triggers, caller roles, and transition conditions.
