@@ -782,6 +782,53 @@ fn supplier_acceptance_changes_only_status_and_second_acceptance_fails() {
     assert_eq!(header(&f, 42), after);
 }
 
+fn assert_accept_po_rejected_with_invalid_state(
+    f: &Fixture,
+    po_id: u64,
+    expected_status: PoStatus,
+) {
+    let before = header(f, po_id);
+    assert_eq!(before.status, expected_status);
+    let result = f.client().try_accept_po(&po_id);
+    assert_eq!(result, Err(Ok(PoError::InvalidState)));
+    assert_eq!(header(f, po_id), before);
+}
+
+#[test]
+fn accept_po_rejects_funded_po_with_invalid_state() {
+    let f = fixture();
+    funded_flagship(&f, 45);
+    assert_accept_po_rejected_with_invalid_state(&f, 45, PoStatus::Funded);
+}
+
+#[test]
+fn accept_po_rejects_closed_po_with_invalid_state() {
+    let f = fixture();
+    funded_flagship(&f, 46);
+    let quantities = soroban_sdk::vec![
+        &f.env,
+        ReceiptQuantityInput {
+            line_id: 1,
+            quantity_delta: 10,
+        },
+        ReceiptQuantityInput {
+            line_id: 2,
+            quantity_delta: 8,
+        },
+    ];
+    authorized_submit(&f, 46, 1, &quantities);
+    assert_eq!(authorized_settle(&f, 46, 1), 100);
+    assert_accept_po_rejected_with_invalid_state(&f, 46, PoStatus::Closed);
+}
+
+#[test]
+fn accept_po_rejects_cancelled_po_with_invalid_state() {
+    let f = fixture();
+    funded_flagship(&f, 47);
+    authorized_cancel(&f, 47);
+    assert_accept_po_rejected_with_invalid_state(&f, 47, PoStatus::Cancelled);
+}
+
 #[test]
 fn accept_nonexistent_po_fails_with_not_found() {
     let f = fixture();
