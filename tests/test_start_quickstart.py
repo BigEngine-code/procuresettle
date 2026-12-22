@@ -2,6 +2,7 @@
 
 import subprocess
 import unittest
+import shutil
 from pathlib import Path
 
 
@@ -11,8 +12,15 @@ SCRIPT = ROOT / "scripts" / "start-quickstart.sh"
 
 class StartQuickstartHelpTests(unittest.TestCase):
     def run_help(self, flag: str) -> subprocess.CompletedProcess[str]:
+        bash = shutil.which("bash")
+        if bash is None:
+            git_bash = Path("C:/Program Files/Git/bin/bash.exe")
+            if git_bash.exists():
+                bash = str(git_bash)
+        if bash is None:
+            self.skipTest("bash is required to execute the shell script")
         return subprocess.run(
-            [str(SCRIPT), flag],
+            [bash, str(SCRIPT), flag],
             cwd=ROOT,
             capture_output=True,
             text=True,

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -8,6 +9,16 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def find_bash() -> str:
+    bash = shutil.which("bash")
+    if bash is not None:
+        return bash
+    git_bash = Path("C:/Program Files/Git/bin/bash.exe")
+    if git_bash.exists():
+        return str(git_bash)
+    raise unittest.SkipTest("bash is required to execute shell scripts")
 
 
 class LintScriptTests(unittest.TestCase):
@@ -18,13 +29,14 @@ class LintScriptTests(unittest.TestCase):
             bindir = Path(directory)
             for name, body in shims.items():
                 shim = bindir / name
-                shim.write_text(body, encoding="utf-8")
+                with shim.open("w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(body)
                 shim.chmod(0o755)
             env = os.environ.copy()
             env["PATH"] = f"{bindir}:{env.get('PATH', '')}"
             env["ARGS_FILE"] = str(bindir / "args")
             result = subprocess.run(
-                ["/usr/bin/env", "bash", str(ROOT / "scripts" / script)],
+                [find_bash(), str(ROOT / "scripts" / script)],
                 cwd=ROOT,
                 env=env,
                 capture_output=True,
@@ -48,11 +60,8 @@ class LintScriptTests(unittest.TestCase):
         )
 
     def test_lint_python_arguments(self) -> None:
-        ruff = """#!/usr/bin/python3
-import os
-import sys
-with open(os.environ["ARGS_FILE"], "a", encoding="utf-8") as handle:
-    handle.write(" ".join(sys.argv[1:]) + "\\n")
+        ruff = """#!/bin/sh
+printf '%s\n' "$*" >> "$ARGS_FILE"
 """
         result, args = self.run_with_shims(
             "lint-python.sh",
