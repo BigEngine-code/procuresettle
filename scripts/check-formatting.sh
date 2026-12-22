@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 ERRORS=0
 
-# Check tracked text files matching .rs, .md, .toml, .py, .yml, .yaml
+# Check tracked text files matching .rs, .md, .toml, .py, .yml, .yaml, .sh
 while IFS= read -r file; do
     [ -f "$file" ] || continue
 
@@ -26,7 +26,7 @@ while IFS= read -r file; do
             ERRORS=$((ERRORS + 1))
         fi
     fi
-done < <(git ls-files '*.rs' '*.md' '*.toml' '*.py' '*.yml' '*.yaml')
+done < <(git ls-files '*.rs' '*.md' '*.toml' '*.py' '*.yml' '*.yaml' '*.sh')
 
 if [ "$ERRORS" -gt 0 ]; then
     echo "Formatting check failed: $ERRORS violation(s) found." >&2

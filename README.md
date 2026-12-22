@@ -107,6 +107,8 @@ result as an estimate rather than a guaranteed payout.
   verification.
 - [Data model specification](docs/DATA-MODEL.md): Persistent storage layout, `DataKey` definitions, struct fields, and deserialization cost bounds.
 - [State machine reference](docs/STATE-MACHINE.md): Unambiguous transition matrix, required authorizations, terminal states, and rejected transitions for `PoStatus` and `ReceiptStatus`.
+- [Purchase order lifecycle](docs/PO-LIFECYCLE.md): `PoStatus` state diagram, triggers, caller roles, and transition conditions.
+- [Delivery receipt lifecycle](docs/RECEIPT-LIFECYCLE.md): `ReceiptStatus` transitions, `receipt_value` calculation, and remaining quantity updates.
 - [Storage TTL and renewal](docs/STORAGE-TTL.md): TTL constants, bump-on-access policy, and ledger archival behavior.
 - [Contract error reference](docs/ERRORS.md): Complete table of `PoError` codes, root causes, and recommended caller actions.
 - [Contract events specification](docs/EVENTS.md): Event topics, positional data tuples, and lifecycle emission status.
