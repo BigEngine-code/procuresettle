@@ -139,7 +139,7 @@ expected input structures and validation rules.
 
 ## Evidence
 
-The project has 64 host tests, hosted local-ledger proofs for the flagship
+The project has 119 host tests, hosted local-ledger proofs for the flagship
 settlement and joint-cancellation/refund lifecycles, and public Stellar Testnet
 evidence for settlement plus a bounded read-only compatibility proof against
 Movix's pinned line-item fixture. See the

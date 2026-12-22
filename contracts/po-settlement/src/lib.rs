@@ -864,15 +864,20 @@ impl PoSettlement {
     /// * `receipt_id` - Identifier of the receipt to read.
     ///
     /// # Errors
-    /// * [`PoError::ReceiptNotFound`] - no receipt is stored for the given ids.
+    /// * [`PoError::NotFound`] - no PO header is stored for `po_id`.
+    /// * [`PoError::ReceiptNotFound`] - the PO exists but no receipt is stored for the
+    ///   given ids.
     ///
     /// # Panics
     /// This function contains no panicking operations. An archived contract instance must be
     /// restored through normal Soroban ledger restoration before it can be read.
     pub fn get_receipt(env: Env, po_id: u64, receipt_id: u64) -> Result<Receipt, PoError> {
         extend_contract_ttl(&env);
-        env.storage()
-            .persistent()
+        let storage = env.storage().persistent();
+        if !storage.has(&DataKey::Header(po_id)) {
+            return Err(PoError::NotFound);
+        }
+        storage
             .get(&DataKey::Receipt(po_id, receipt_id))
             .ok_or(PoError::ReceiptNotFound)
     }
@@ -889,6 +894,34 @@ impl PoSettlement {
             .get::<_, Receipt>(&DataKey::Receipt(po_id, receipt_id))
             .map(|receipt| receipt.status)
             .ok_or(PoError::ReceiptNotFound)
+    }
+
+    /// Returns `true` if the receipt is in `ReceiptStatus::Settled`, or `false` otherwise.
+    /// No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the PO that owns the receipt.
+    /// * `receipt_id` - Identifier of the receipt to check.
+    ///
+    /// # Errors
+    /// * [`PoError::ReceiptNotFound`] - no receipt is stored for the given ids.
+    pub fn is_receipt_settled(env: Env, po_id: u64, receipt_id: u64) -> Result<bool, PoError> {
+        receipt_has_status(&env, po_id, receipt_id, ReceiptStatus::Settled)
+    }
+
+    /// Returns `true` if the receipt is in `ReceiptStatus::Rejected`, or `false` otherwise.
+    /// No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the PO that owns the receipt.
+    /// * `receipt_id` - Identifier of the receipt to check.
+    ///
+    /// # Errors
+    /// * [`PoError::ReceiptNotFound`] - no receipt is stored for the given ids.
+    pub fn is_receipt_rejected(env: Env, po_id: u64, receipt_id: u64) -> Result<bool, PoError> {
+        receipt_has_status(&env, po_id, receipt_id, ReceiptStatus::Rejected)
     }
 
     /// Reads the bounded line ID vector recorded for a PO receipt.
@@ -953,6 +986,35 @@ impl PoSettlement {
         env.storage()
             .persistent()
             .get(&DataKey::ReceiptLine(po_id, receipt_id, line_id))
+            .ok_or(PoError::ReceiptNotFound)
+    }
+
+    /// Reads the asserted quantity delta for one receipt line by PO, receipt, and line id.
+    /// No authorization is required.
+    ///
+    /// # Arguments
+    /// * `env` - The Soroban environment.
+    /// * `po_id` - Identifier of the PO that owns the receipt.
+    /// * `receipt_id` - Identifier of the receipt that owns the line.
+    /// * `line_id` - Identifier of the line whose quantity delta is read.
+    ///
+    /// # Errors
+    /// * [`PoError::ReceiptNotFound`] - no receipt line is stored for the given ids.
+    ///
+    /// # Panics
+    /// This function contains no panicking operations. An archived contract instance must be
+    /// restored through normal Soroban ledger restoration before it can be read.
+    pub fn get_receipt_line_quantity(
+        env: Env,
+        po_id: u64,
+        receipt_id: u64,
+        line_id: u32,
+    ) -> Result<u64, PoError> {
+        extend_contract_ttl(&env);
+        env.storage()
+            .persistent()
+            .get::<_, ReceiptLine>(&DataKey::ReceiptLine(po_id, receipt_id, line_id))
+            .map(|line| line.quantity_delta)
             .ok_or(PoError::ReceiptNotFound)
     }
 
@@ -1183,17 +1245,26 @@ impl PoSettlement {
     /// * `line_id` - Identifier of the line to read.
     ///
     /// # Errors
-    /// * [`PoError::NotFound`] - no PO line is stored for the given ids.
+    /// * [`PoError::NotFound`] - no PO is stored for `po_id`.
+    /// * [`PoError::UnknownPoLine`] - the PO exists, but no line is stored for `line_id`.
     ///
     /// # Panics
     /// This function contains no panicking operations. An archived contract instance must be
     /// restored through normal Soroban ledger restoration before it can be read.
     pub fn get_line(env: Env, po_id: u64, line_id: u32) -> Result<PoLine, PoError> {
         extend_contract_ttl(&env);
-        env.storage()
+        if let Some(line) = env
+            .storage()
             .persistent()
             .get(&DataKey::Line(po_id, line_id))
-            .ok_or(PoError::NotFound)
+        {
+            return Ok(line);
+        }
+        if env.storage().persistent().has(&DataKey::Header(po_id)) {
+            Err(PoError::UnknownPoLine)
+        } else {
+            Err(PoError::NotFound)
+        }
     }
 
     /// Returns the remaining quantity to be delivered on a line item,
@@ -1272,6 +1343,21 @@ fn extend_contract_ttl(env: &Env) {
     env.storage()
         .instance()
         .extend_ttl(TTL_RENEW_THRESHOLD_LEDGERS, TTL_RENEW_TO_LEDGERS);
+}
+
+/// Checks whether a stored receipt matches `expected` status after renewing contract TTL.
+fn receipt_has_status(
+    env: &Env,
+    po_id: u64,
+    receipt_id: u64,
+    expected: ReceiptStatus,
+) -> Result<bool, PoError> {
+    extend_contract_ttl(env);
+    env.storage()
+        .persistent()
+        .get::<_, Receipt>(&DataKey::Receipt(po_id, receipt_id))
+        .map(|receipt| receipt.status == expected)
+        .ok_or(PoError::ReceiptNotFound)
 }
 
 /// Renew the header and every bounded line record needed for the PO lifecycle.
